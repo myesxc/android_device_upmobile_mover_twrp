@@ -89,6 +89,11 @@ def check_tree(tree_dir: Path):
     for ln in tflags.splitlines():
         if ln.strip().startswith("/logo"):
             assert "slotselect" not in ln, "/logo is non-slotted and must not carry slotselect!"
+    fox_mk = (root.parent.parent / "fox_mover.mk").read_text(encoding="utf-8")
+    for ln in fox_mk.splitlines():
+        s = ln.strip()
+        if s.startswith(("OF_DEFAULT_TIMEZONE", "OF_QUICK_BACKUP_LIST", "OF_MAINTAINER")):
+            assert '"' not in s, f"Makefile variable must not contain literal quotes (orangefox.mk wraps CFLAGS): {s}"
     print("[OK] Static device tree verification passed!")
 
 
