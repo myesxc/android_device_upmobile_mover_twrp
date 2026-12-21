@@ -1,61 +1,37 @@
-### TWRP 设备树 | 红米 Note 12T Pro (Pearl)
-[English Version](README.md)
+# Up_Mobile Mover Edition (`mover` / `Mover_Edition`) — 原生 OrangeFox (`fox_12.1`) 设备树
 
-## 设备参数信息
+本仓库用于为 **Up_Mobile Mover Edition**（联发科 MT6895 / 天玑 8200，Android 14，`vendor_boot` Header v4）从源码原生编译 **OrangeFox Recovery R11.3 (`fox_12.1`)**。
 
-基本参数   | 规格
--------:|:-------------------------
-CPU     | 八核1+3+4架构 Cortex-A78主频最高可达3.1GHz
-处理器   | 联发科 天玑 8200-Ultra
-GPU     | Mali-G610 MC6
-运行内存 | 8/12 GB RAM (LPDDR5 6400Mbps)
-出厂系统 |  基于安卓13的MIUI 14
-存储规格 | 128G/256G/512G (UFS 3.1)
-电池容量 | 5080 mAh不可拆卸式
-屏幕规格 | 分辨率：1080 x 2460, 6.6 英寸
-支持的刷新率 | 30/48/50/60/90/120/144Hz
-屏幕类型 | IPS LCD屏幕
+## 已整合的实机验证修复（对应移植版 v12–v17）
 
-![Redmi Note 12T Pro](https://cdn.cnbj1.fds.api.mi-img.com/nr-pub/202305291422_e96776c7e1e35cebb454457c3344d3cd.png)
+- **FBEv2 + Metadata 解密（TrustKernel TEE）**：
+  - 使用原机 TrustKernel `teed` + `keymint-service.trustkernel`（AIDL V1）+ `gatekeeper.trustkernel.so` + `libteec.so`。
+  - 移除导致 `libkm_compat.so` 崩溃的遗留 Keymaster 4.0/4.1 HIDL 清单与预置旧版 `keystore2`，采用 `fox_12.1` 原生编译的 `keystore2` 并在 `vendor.keymint-trustkernel` 就绪后启动。
+  - 原生 `fox_12.1` `init` 支持 `install_keyring` 创建 `fscrypt` 会话 keyring；保留 `foxdsu.sh` + `metadata-mask.fstab` 在内存中遮蔽遗留 `/metadata/gsi/dsu` 标记。
+  - 安全补丁级别对齐原厂 `2024-11-05`，避免触发 KeyMint 密钥版本强制升级影响主系统开机。
+- **触摸与防变砖保护**：
+  - `lib/modules/modules.load` 与 `modules.load.recovery` 严格保持原厂列表（**不含** `icnl9922c.ko`，防止正常启动时与系统触控驱动冲突导致无限重启）；仅在 `init.recovery.mt6895.rc` 进入 recovery 时 `insmod /lib/modules/icnl9922c.ko`。
+- **界面显示与无卡顿响应**：
+  - 像素格式修正为原机面板所需的 `BGRA_8888`（1080×2460）。
+  - 关闭小米专有的 `TW_SUPPORT_INPUT_AIDL_HAPTICS`（`IVibrator/vibratorfeature`），从源码层消除每次点击/输入 PIN 码 5 秒的同步服务等待延迟。
+- **USB / MTP 与持久存储**：
+  - 在 `init.recovery.usb.rc` 中无冲突补齐 `ffs.mtp` FunctionFS 挂载、`MSFT100` OS 描述符、`f2/f3` 链接清理及 `sys.usb.ffs.mtp.ready=1` 绑定等待。
+  - 使用真实分区挂载（无实验性 RAM-COW 隔离），支持内部存储持久备份与刷机；`userdata` 去除开机强制 `check`（避免每次进 recovery 卡 60 秒 `fsck.f2fs`），`nvdata`/`nvcfg` 默认只读挂载保护。
 
-正常工作的:
-- [X] ADB调试
-- [X] data解密 (Android 14)
-- [X] 屏幕显示
-- [X] Fasbootd模式
-- [X] 卡刷模式
-- [X] MTP文件传输
-- [X] Sideload侧载刷入
-- [X] USB OTG功能
-- [X] 震动
-- [X] 触摸
+## GitHub Actions 云端编译步骤
 
-## 我该如何编译它？
+1. 在 GitHub 上新建一个 **Public（公开）仓库**（公开仓库使用 GitHub Actions 免计费且不限构建时长）。
+2. 在本目录推送代码到该仓库：
+   ```bash
+   git remote add origin https://github.com/<你的用户名>/<你的仓库名>.git
+   git push -u origin fox_12.1
+   ```
+3. 打开 GitHub 仓库页面 → **Actions** → 左侧点击 **Build OrangeFox Recovery (fox_12.1)** → 右侧点击 **Run workflow** 启动编译（约 50–70 分钟）。
+4. 编译完成后，可在 **Releases**（或该次 Action 运行页面的 **Artifacts**）下载 `vendor_boot.img`、`OrangeFox-*.zip` 与 `SHA256SUMS.txt`。
 
-首先使用以下命令同步最小版本的TWRP
+## 刷入方法
 
-```
-repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
-repo sync -j$(nproc --all)
-```
-
-然后将这些项目添加到.repo/manifest.xml：
-
-```xml
-<project path="device/xiaomi/pearl" name="haitian8181/android_device_xiaomi_pearl" remote="github" revision="a14" />
-```
-
-最后执行以下命令
-
-```
-source build/envsetup.sh
-repopick <needed patch>
-lunch twrp_pearl-eng
-mka vendorbootimage -j$(nproc --all)
-```
-## 我该如何刷入？
-
-使用以下命令刷入编译好的rec
-```
-fastboot flash vendor_boot out/target/product/pearl/vendor_boot.img
+```bash
+fastboot flash vendor_boot_a vendor_boot.img
+fastboot reboot recovery
 ```

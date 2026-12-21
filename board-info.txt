@@ -1,1 +1,1 @@
-require board=mover
+require board=mt6895|Mover_Edition|mover

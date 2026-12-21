@@ -1,0 +1,73 @@
+# ── 动态逻辑分区（以 recovery.fstab 为准）──────────────────────────────────────
+system      /system_root  ext4  ro  wait,slotselect,logical,first_stage_mount,flags=display="System";backup=1
+system_ext  /system_ext   ext4  ro  wait,slotselect,logical,first_stage_mount,flags=display="System_EXT";backup=1
+vendor      /vendor       ext4  ro  wait,slotselect,logical,first_stage_mount,flags=display="Vendor";backup=1
+product     /product      ext4  ro  wait,slotselect,logical,first_stage_mount,flags=display="Product";backup=1
+vendor_dlkm /vendor_dlkm  ext4  ro  wait,slotselect,logical,first_stage_mount,flags=display="Vendor_DLKM";backup=1
+odm_dlkm    /odm_dlkm     ext4  ro  wait,slotselect,logical,first_stage_mount,flags=display="ODM_DLKM";backup=1
+
+# ── 数据与元数据（移除加密参数）────────────────────────────────────────────────
+/dev/block/by-name/metadata  /metadata  ext4  noatime,nosuid,nodev  wait,first_stage_mount
+/dev/block/by-name/userdata  /data  f2fs  noatime,nosuid,nodev  wait,quota,reservedsize=128m,flags=display="Data";backup=1;wipeui
+
+# ── protect 分区（统一挂载点）──────────────────────────────────────────────────
+/dev/block/by-name/protect1  /protect_f  ext4  ro,noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc,noload  wait
+/dev/block/by-name/protect2  /protect_s  ext4  ro,noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc,noload  wait
+
+# ── MTK 关键分区（统一挂载点+backup）──────────────────────────────────────────
+/dev/block/by-name/nvdata  /nvdata  ext4  ro,noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc,noload  wait,flags=display="NVData";backup=1
+/dev/block/by-name/nvcfg  /nvcfg  ext4  ro,noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc,noload  wait,flags=display="NVConfig";backup=1
+/dev/block/by-name/persist  /persist  ext4  noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc  wait,flags=display="Persist";backup=1
+/dev/block/by-name/nvram   /nvram   emmc  defaults  flags=display="NVRAM";backup=1
+/dev/block/by-name/proinfo /proinfo emmc  defaults  flags=display="Proinfo";backup=1
+
+# ── 核心启动分区（以 recovery.fstab 为准，加 backup+flashimg）─────────────────
+/dev/block/by-name/boot         /boot         emmc  defaults  slotselect,flags=display="Boot";backup=1;flashimg=1
+/dev/block/by-name/vendor_boot  /vendor_boot  emmc  defaults  slotselect,flags=display="Vendor_Boot";backup=1;flashimg=1
+/dev/block/by-name/dtbo         /dtbo         emmc  defaults  slotselect,flags=display="DTBO";backup=1;flashimg=1
+/dev/block/by-name/vbmeta       /vbmeta       emmc  defaults  slotselect,flags=display="VBMeta";backup=1;flashimg=1
+/dev/block/by-name/vbmeta_system /vbmeta_system emmc defaults slotselect,flags=display="VBMeta_System";backup=1;flashimg=1
+/dev/block/by-name/vbmeta_vendor /vbmeta_vendor emmc defaults slotselect,flags=display="VBMeta_Vendor";backup=1;flashimg=1
+/dev/block/by-name/logo         /logo         emmc  defaults  flags=display="Logo";backup=1;flashimg=1
+
+# ── 其他标准分区 ────────────────────────────────────────────────────────────────
+/dev/block/by-name/frp    /frp    emmc  defaults  flags=display="FRP"
+/dev/block/by-name/para   /para   emmc  defaults  flags=display="Para"
+/dev/block/by-name/misc   /misc   emmc  defaults  flags=display="Misc"
+/dev/block/by-name/seccfg /seccfg emmc  defaults  flags=display="Seccfg"
+
+# ── 基带与固件分区（additional.fstab 独有，recovery.fstab 无，保留）────────────
+/dev/block/by-name/md1img    /md1img    emmc  defaults  defaults
+/dev/block/by-name/md1dsp    /md1dsp    emmc  defaults  defaults
+/dev/block/by-name/md1arm7   /md1arm7   emmc  defaults  defaults
+/dev/block/by-name/gz1       /gz1       emmc  defaults  defaults
+/dev/block/by-name/gz2       /gz2       emmc  defaults  defaults
+/dev/block/by-name/tee1      /tee1      emmc  defaults  defaults
+/dev/block/by-name/tee2      /tee2      emmc  defaults  defaults
+/dev/block/by-name/scp1      /scp1      emmc  defaults  defaults
+/dev/block/by-name/scp2      /scp2      emmc  defaults  defaults
+/dev/block/by-name/sspm1     /sspm1     emmc  defaults  defaults
+/dev/block/by-name/sspm2     /sspm2     emmc  defaults  defaults
+/dev/block/by-name/dpm1      /dpm1      emmc  defaults  defaults
+/dev/block/by-name/dpm2      /dpm2      emmc  defaults  defaults
+/dev/block/by-name/mcupm1    /mcupm1    emmc  defaults  defaults
+/dev/block/by-name/mcupm2    /mcupm2    emmc  defaults  defaults
+/dev/block/by-name/ccu       /ccu       emmc  defaults  defaults
+/dev/block/by-name/vcp       /vcp       emmc  defaults  defaults
+/dev/block/by-name/gpueb     /gpueb     emmc  defaults  defaults
+/dev/block/by-name/mcf_ota   /mcf_ota   emmc  defaults  defaults
+/dev/block/by-name/mvpu_algo1 /mvpu_algo1 emmc defaults defaults
+/dev/block/by-name/mvpu_algo2 /mvpu_algo2 emmc defaults defaults
+/dev/block/by-name/apusys1   /apusys1   emmc  defaults  defaults
+/dev/block/by-name/apusys2   /apusys2   emmc  defaults  defaults
+/dev/block/by-name/spmfw     /spmfw     emmc  defaults  defaults
+/dev/block/by-name/pi_img    /pi_img    emmc  defaults  defaults
+/dev/block/by-name/dtbo      /dtbo      emmc  defaults  defaults
+/dev/block/by-name/otp       /otp       emmc  defaults  defaults
+/dev/block/by-name/expdb     /expdb     emmc  defaults  defaults
+/dev/block/by-name/lk1       /lk1       emmc  defaults  defaults
+
+# ── 外部存储（移除 encryptable=userdata）────────────────────────────────────────
+/devices/platform/soc/11240000.mmc*                        auto  auto  defaults  voldmanaged=sdcard1:auto
+/devices/platform/usb_xhci*                                auto  vfat  defaults  voldmanaged=usbotg:auto
+/devices/platform/soc/11201000.usb0/11200000.xhci*         auto  vfat  defaults  voldmanaged=usbotg:auto

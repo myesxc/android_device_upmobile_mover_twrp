@@ -1,17 +1,7 @@
 #
-# Copyright (C) 2025 The TWRP Open Source Project
+# Copyright (C) 2025-2026 The TWRP Open Source Project
 #
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# SPDX-License-Identifier: Apache-2.0
 #
 
 DEVICE_PATH := device/upmobile/mover
@@ -37,48 +27,51 @@ TARGET_BOARD_SUFFIX := _64
 
 # Board
 TARGET_BOARD_INFO_FILE := $(DEVICE_PATH)/board-info.txt
+TARGET_BOARD_PLATFORM := mt6895
+BOARD_USES_MTK_HARDWARE := true
 
 # Power
 ENABLE_CPUSETS := true
 ENABLE_SCHEDBOOST := true
 
-# Assertation
-TARGET_OTA_ASSERT_DEVICE := mover
+# Assertion (include real ro.product.device Mover_Edition and short alias mover)
+TARGET_OTA_ASSERT_DEVICE := Mover_Edition,mover
 
 # Bootloader
 TARGET_BOOTLOADER_BOARD_NAME := mt6895
 TARGET_NO_BOOTLOADER := true
 TARGET_USES_UEFI := true
 
-# Build Hack
+# Build Flags
 BUILD_BROKEN_DUP_RULES := true
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
-
-# Building with minimal manifest
 ALLOW_MISSING_DEPENDENCIES := true
 
-# Crypto
+# Crypto (TrustKernel KeyMint AIDL V1 + FBEv2 + metadata encryption)
 TW_INCLUDE_CRYPTO := true
 TW_INCLUDE_CRYPTO_FBE := true
 BOARD_USES_METADATA_PARTITION := true
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
 TW_USE_FSCRYPT_POLICY := 2
+
+# Match stock ROM security patch level (2024-11-05) so KeyMint does not force-upgrade OS key blobs
 PLATFORM_VERSION := 14
 PLATFORM_VERSION_LAST_STABLE := $(PLATFORM_VERSION)
-PLATFORM_SECURITY_PATCH := 2099-12-31
+PLATFORM_SECURITY_PATCH := 2024-11-05
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 VENDOR_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 
-# Vendor Boot
+# Vendor Boot (Header v4, 64 MiB, prebuilt stock DTB)
 TARGET_KERNEL_ARCH := arm64
-BOARD_RAMDISK_USE_LZ4 := true
 TARGET_KERNEL_HEADER_ARCH := arm64
 TARGET_NO_KERNEL := true
+BOARD_RAMDISK_USE_LZ4 := true
 BOARD_KERNEL_SEPARATED_DTBO := true
 TARGET_PREBUILT_DTB := $(DEVICE_PATH)/prebuilt/dtb
 BOARD_USES_GENERIC_KERNEL_IMAGE := true
 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 TW_LOAD_VENDOR_BOOT_MODULES := true
+
 BOARD_KERNEL_BASE := 0x3FFF8000
 BOARD_PAGE_SIZE := 4096
 BOARD_KERNEL_OFFSET := 0x00008000
@@ -89,6 +82,7 @@ BOARD_DTB_SIZE := 313681
 BOARD_DTB_OFFSET := 0x07C88000
 BOARD_HEADER_SIZE := 2128
 BOARD_VENDOR_CMDLINE := "bootopt=64S3,32N2,64N2 androidboot.selinux=permissive"
+
 BOARD_MKBOOTIMG_ARGS += --dtb $(TARGET_PREBUILT_DTB)
 BOARD_MKBOOTIMG_ARGS += --vendor_cmdline $(BOARD_VENDOR_CMDLINE)
 BOARD_MKBOOTIMG_ARGS += --pagesize $(BOARD_PAGE_SIZE) --board ""
@@ -98,13 +92,13 @@ BOARD_MKBOOTIMG_ARGS += --tags_offset $(BOARD_TAGS_OFFSET)
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_MKBOOTIMG_ARGS += --dtb_offset $(BOARD_DTB_OFFSET)
 
-# Partitions
+# Partitions (12 GiB super, ext4 logical partitions, f2fs userdata)
 BOARD_FLASH_BLOCK_SIZE := 262144
 BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 67108864
 BOARD_SUPER_PARTITION_SIZE := 12884901888
 BOARD_SUPER_PARTITION_GROUPS := main
 BOARD_MAIN_PARTITION_LIST := system system_ext product vendor vendor_dlkm odm_dlkm
-BOARD_MAIN_SIZE := 12874416128 # (BOARD_SUPER_PARTITION_SIZE - 10485760) 10MiB
+BOARD_MAIN_SIZE := 12874416128
 BOARD_PARTITION_LIST := $(call to-upper, $(BOARD_MAIN_PARTITION_LIST))
 $(foreach p, $(BOARD_PARTITION_LIST), $(eval BOARD_$(p)IMAGE_FILE_SYSTEM_TYPE := ext4))
 $(foreach p, $(BOARD_PARTITION_LIST), $(eval TARGET_COPY_OUT_$(p) := $(call to-lower, $(p))))
@@ -113,31 +107,18 @@ TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
 BOARD_USES_VENDOR_DLKMIMAGE := true
 
-# Hardware
-BOARD_USES_MTK_HARDWARE := true
-
-# Platform
-TARGET_BOARD_PLATFORM := mt6895
-
-# Properties
+# Properties & Fstab
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
-
-# Device Fstab
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/system/etc/recovery.fstab
 
-# Resolution
+# Display (Up_Mobile Mover Edition requires BGRA_8888, 1080x2460)
 TARGET_SCREEN_HEIGHT := 2460
 TARGET_SCREEN_WIDTH := 1080
-
-# Screen Density
-# TARGET_SCREEN_DENSITY := 460
-
-# Recovery
 TARGET_NO_RECOVERY := true
 BOARD_HAS_LARGE_FILESYSTEM := true
 BOARD_HAS_NO_SELECT_BUTTON := true
 BOARD_SUPPRESS_SECURE_ERASE := true
-TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
+TARGET_RECOVERY_PIXEL_FORMAT := BGRA_8888
 
 # Verified Boot
 BOARD_AVB_ENABLE := true
@@ -162,9 +143,6 @@ TW_EXCLUDE_APEX := true
 TW_EXTRA_LANGUAGES := true
 TW_DEFAULT_LANGUAGE := zh_CN
 TW_HAS_NO_DISPLAY_CUTOUT := false
-# TW_STATUS_BAR_HEIGHT := 90
-# TW_Y_OFFSET := 90
-# TW_H_OFFSET := -90
 TW_NO_LEGACY_PROPS := true
 TW_NO_BIND_SYSTEM := true
 TW_BACKUP_EXCLUSIONS := /data/fonts
@@ -173,6 +151,7 @@ TW_DEVICE_VERSION := UpMobile_Mover_Edition | upm-port
 MAINTAINER := upm-port
 TARGET_USE_CUSTOM_LUN_FILE_PATH := /config/usb_gadget/g1/functions/mass_storage.usb0/lun.%d/file
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
+TW_BATTERY_SYSFS_WAIT_SECONDS := 6
 
 # Fastbootd
 TW_INCLUDE_FASTBOOTD := true
@@ -182,28 +161,16 @@ TARGET_USES_LOGD := true
 TWRP_INCLUDE_LOGCAT := true
 TWRP_EVENT_LOGGING := true
 
-# Tools
+# Tools & Filesystems
 TW_INCLUDE_RESETPROP := true
 TW_INCLUDE_REPACKTOOLS := true
 TW_INCLUDE_LIBRESETPROP := true
 TW_INCLUDE_LPDUMP := true
 TW_INCLUDE_LPTOOLS := true
-
-# Filesystem Feature
 TW_INCLUDE_NTFS_3G := true
 TARGET_USES_MKE2FS := true
 TW_INCLUDE_FUSE_NTFS := true
 TW_INCLUDE_FUSE_EXFAT := true
 
-# Haptic
-# TODO(upmobile): pearl 用小米 vibratorfeature AIDL HAL；upmobile recovery 不带该服务，
-# 先关闭；若需振动再从 stock vendor 提对应 HAL。
-# TW_LOAD_VENDOR_MODULES := "haptic.ko"
-# TW_SUPPORT_INPUT_AIDL_HAPTICS := true
-# TW_SUPPORT_INPUT_AIDL_HAPTICS_FQNAME := "IVibrator/vibratorfeature"
-# TW_SUPPORT_INPUT_AIDL_HAPTICS_FIX_OFF := true
-
-# Indicator
-TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone53/temp"
-TW_BATTERY_SYSFS_WAIT_SECONDS := 6
-
+# Haptics intentionally omitted: Up_Mobile does not provide Xiaomi's IVibrator/vibratorfeature HAL in recovery.
+# Keeping TW_SUPPORT_INPUT_AIDL_HAPTICS unset prevents the 5.04s synchronous binder lookup freeze on UI clicks/PIN entry.

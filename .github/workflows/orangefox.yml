@@ -1,0 +1,200 @@
+name: Build OrangeFox Recovery (fox_12.1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      MANIFEST_BRANCH:
+        description: 'OrangeFox 源码分支'
+        required: true
+        default: '12.1'
+        type: choice
+        options:
+          - '12.1'
+      BUILD_TARGET:
+        description: '构建镜像目标'
+        required: true
+        default: 'vendorboot'
+        type: choice
+        options:
+          - 'vendorboot'
+      FOX_PATCH_VERSION:
+        description: '维护者补丁版本号 (FOX_MAINTAINER_PATCH_VERSION)'
+        required: true
+        default: '1'
+      CREATE_RELEASE:
+        description: '构建成功后自动发布到 GitHub Releases'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  build:
+    name: Build OrangeFox (Up_Mobile Mover Edition)
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      DEVICE_PATH: device/upmobile/mover
+      DEVICE_NAME: mover
+      FOX_ROOT: ${{ github.workspace }}/OrangeFox
+
+    steps:
+      - name: Checkout & Pre-verify Device Tree
+        uses: actions/checkout@v4
+        with:
+          path: device_tree
+
+      - name: Run Device Tree Static Checks
+        run: python3 "${GITHUB_WORKSPACE}/device_tree/tools/verify_tree.py"
+
+      - name: Free Runner Disk Space & Configure 16G Swap
+        run: |
+          echo "=== Disk space BEFORE cleanup ==="
+          df -h
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/share/dotnet \
+            /usr/local/.ghcup \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/share/powershell \
+            /usr/local/aws-cli \
+            /usr/local/google-cloud-sdk
+          sudo docker image prune -af || true
+
+          if [ "$(free -g | awk '/^Swap:/ {print $2}')" -lt 12 ]; then
+            sudo fallocate -l 16G /swapfile_fox || sudo dd if=/dev/zero of=/swapfile_fox bs=1M count=16384
+            sudo chmod 600 /swapfile_fox
+            sudo mkswap /swapfile_fox
+            sudo swapon /swapfile_fox
+          fi
+
+          echo "=== Disk & Memory AFTER cleanup ==="
+          df -h
+          free -h
+
+      - name: Install Android & OrangeFox Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools unzip wget xsltproc zip zlib1g-dev \
+            python3 python-is-python3 openjdk-8-jdk
+          git clone --depth=1 https://gitlab.com/OrangeFox/misc/scripts.git /tmp/of_scripts
+          cd /tmp/of_scripts
+          sudo bash setup/android_build_env.sh || true
+          rm -rf /tmp/of_scripts
+
+      - name: Sync OrangeFox fox_${{ inputs.MANIFEST_BRANCH }} Source
+        run: |
+          mkdir -p "${FOX_ROOT}"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git clone --depth=1 https://gitlab.com/OrangeFox/sync.git /tmp/of_sync
+          cd /tmp/of_sync
+          ./orangefox_sync.sh --branch "${{ inputs.MANIFEST_BRANCH }}" --path "${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          # Free ~20 GB of duplicate .repo git packfiles before compiling
+          rm -rf "${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}/.repo" /tmp/of_sync
+          df -h
+
+      - name: Install Mover Device Tree & Optional Magisk Addon
+        run: |
+          FOX_SRC="${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          rm -rf "${FOX_SRC}/${DEVICE_PATH}"
+          mkdir -p "$(dirname "${FOX_SRC}/${DEVICE_PATH}")"
+          cp -a "${GITHUB_WORKSPACE}/device_tree" "${FOX_SRC}/${DEVICE_PATH}"
+          echo "COMMIT_ID=$(git -C "${GITHUB_WORKSPACE}/device_tree" rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          rm -rf "${FOX_SRC}/${DEVICE_PATH}/.git"
+
+          mkdir -p "$HOME/Magisk"
+          curl -fsSL "https://github.com/topjohnwu/Magisk/releases/download/v28.1/Magisk-v28.1.apk" -o "$HOME/Magisk/Magisk.zip" || rm -f "$HOME/Magisk/Magisk.zip"
+
+      - name: Compile OrangeFox (${{ inputs.BUILD_TARGET }}image)
+        shell: /bin/bash -eo pipefail {0}
+        run: |
+          FOX_SRC="${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          cd "${FOX_SRC}"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL="C"
+          export FOX_BUILD_DEVICE="${DEVICE_NAME}"
+          export FOX_MAINTAINER_PATCH_VERSION="${{ inputs.FOX_PATCH_VERSION }}"
+
+          set +e
+          source build/envsetup.sh
+          lunch "twrp_${DEVICE_NAME}-eng"
+          LUNCH_RC=$?
+          set -e
+          if [ "$LUNCH_RC" -ne 0 ]; then
+            echo "lunch twrp_${DEVICE_NAME}-eng failed with code ${LUNCH_RC}"
+            exit "$LUNCH_RC"
+          fi
+
+          mka adbd "${{ inputs.BUILD_TARGET }}image"
+
+      - name: Verify Output & Package Release Files
+        run: |
+          FOX_SRC="${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          OUT_DIR="${FOX_SRC}/out/target/product/${DEVICE_NAME}"
+          ls -lh "${OUT_DIR}"
+
+          python3 "${GITHUB_WORKSPACE}/device_tree/tools/verify_tree.py" --built-root "${OUT_DIR}/recovery/root"
+
+          RELEASE_DIR="${GITHUB_WORKSPACE}/release_out"
+          mkdir -p "${RELEASE_DIR}"
+
+          if compgen -G "${OUT_DIR}/OrangeFox*.img" > /dev/null; then
+            cp -v ${OUT_DIR}/OrangeFox*.img "${RELEASE_DIR}/"
+            IMG_FILE=$(ls -1 "${RELEASE_DIR}"/OrangeFox*.img | head -n 1)
+            cp -v "${IMG_FILE}" "${RELEASE_DIR}/vendor_boot.img"
+          elif [ -f "${OUT_DIR}/vendor_boot.img" ]; then
+            cp -v "${OUT_DIR}/vendor_boot.img" "${RELEASE_DIR}/vendor_boot.img"
+          else
+            echo "ERROR: No vendor_boot / OrangeFox .img found in ${OUT_DIR}!"
+            exit 1
+          fi
+
+          if compgen -G "${OUT_DIR}/OrangeFox*.zip" > /dev/null; then
+            cp -v ${OUT_DIR}/OrangeFox*.zip "${RELEASE_DIR}/"
+          fi
+
+          cd "${RELEASE_DIR}"
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          echo "BUILD_DATE=$(date +%Y%m%d)" >> "$GITHUB_ENV"
+          echo "RELEASE_DIR=${RELEASE_DIR}" >> "$GITHUB_ENV"
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-mover-${{ github.run_id }}
+          path: ${{ env.RELEASE_DIR }}/*
+          retention-days: 14
+
+      - name: Upload Error Logs on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-error-logs-${{ github.run_id }}
+          path: |
+            ${{ env.FOX_ROOT }}/fox_${{ inputs.MANIFEST_BRANCH }}/out/error.log
+            ${{ env.FOX_ROOT }}/fox_${{ inputs.MANIFEST_BRANCH }}/out/soong*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: success() && inputs.CREATE_RELEASE
+        uses: softprops/action-gh-release@v2
+        with:
+          name: OrangeFox R11.3 (${{ inputs.MANIFEST_BRANCH }}) - Up_Mobile Mover Edition (${{ env.BUILD_DATE }})
+          tag_name: fox-${{ inputs.MANIFEST_BRANCH }}-${{ env.BUILD_DATE }}-${{ github.run_number }}
+          files: ${{ env.RELEASE_DIR }}/*
+          body: |
+            ### OrangeFox Recovery (Native Source Build) — Up_Mobile Mover Edition (`mt6895`)
+            - **OrangeFox Branch**: `fox_${{ inputs.MANIFEST_BRANCH }}`
+            - **Device Tree Commit**: `${{ env.COMMIT_ID }}`
+            - **Target Partition**: `vendor_boot` (`fastboot flash vendor_boot_a vendor_boot.img`)
+            - **Included Hardware Fixes**: TrustKernel KeyMint AIDL V1 + Keystore2 FBEv2 decryption, DSU stale flag tmpfs mask, BGRA_8888 DRM display, recovery-only `icnl9922c.ko` SPI touch loading, gated FunctionFS MTP, no blocking vibrator HAL wait.

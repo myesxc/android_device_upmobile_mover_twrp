@@ -109,7 +109,6 @@ i2c-mt65xx.ko
 rtc-mt6685.ko
 sc8541_charger.ko
 spi-mt65xx.ko
-icnl9922c.ko
 mt6375.ko
 extdev_io_class.ko
 rt6160-regulator.ko
