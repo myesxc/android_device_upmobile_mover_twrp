@@ -17,8 +17,7 @@ ro.hardware.gatekeeper=trustkernel
 ro.hardware.kmsetkey=trustkernel
 ro.vendor.mtk_trustkernel_tee_support=1
 
-# Display
-ro.minui.pixel_format=BGRA_8888
+# Display (pixel format compiled via TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888)
 ro.minui.overscan_percent=0
 
 # Platform & API

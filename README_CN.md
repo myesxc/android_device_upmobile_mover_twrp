@@ -12,7 +12,7 @@
 - **触摸与防变砖保护**：
   - `lib/modules/modules.load` 与 `modules.load.recovery` 严格保持原厂列表（**不含** `icnl9922c.ko`，防止正常启动时与系统触控驱动冲突导致无限重启）；仅在 `init.recovery.mt6895.rc` 进入 recovery 时 `insmod /lib/modules/icnl9922c.ko`。
 - **界面显示与无卡顿响应**：
-  - 像素格式修正为原机面板所需的 `BGRA_8888`（1080×2460）。
+  - 像素格式修正为原机面板所需的 `RGBX_8888`（1080×2460）。
   - 关闭小米专有的 `TW_SUPPORT_INPUT_AIDL_HAPTICS`（`IVibrator/vibratorfeature`），从源码层消除每次点击/输入 PIN 码 5 秒的同步服务等待延迟。
 - **USB / MTP 与持久存储**：
   - 在 `init.recovery.usb.rc` 中无冲突补齐 `ffs.mtp` FunctionFS 挂载、`MSFT100` OS 描述符、`f2/f3` 链接清理及 `sys.usb.ffs.mtp.ready=1` 绑定等待。

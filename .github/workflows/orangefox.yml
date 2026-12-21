@@ -1,6 +1,9 @@
 name: Build OrangeFox Recovery (fox_12.1)
 
 on:
+  push:
+    branches:
+      - fox_12.1
   workflow_dispatch:
     inputs:
       MANIFEST_BRANCH:
@@ -20,7 +23,12 @@ on:
       FOX_PATCH_VERSION:
         description: '维护者补丁版本号 (FOX_MAINTAINER_PATCH_VERSION)'
         required: true
-        default: '1'
+        default: '2'
+        type: choice
+        options:
+          - '2'
+          - '3'
+          - '4'
       CREATE_RELEASE:
         description: '构建成功后自动发布到 GitHub Releases'
         required: true
@@ -37,6 +45,9 @@ jobs:
       DEVICE_PATH: device/upmobile/mover
       DEVICE_NAME: mover
       FOX_ROOT: ${{ github.workspace }}/OrangeFox
+      MANIFEST_BRANCH: ${{ inputs.MANIFEST_BRANCH || '12.1' }}
+      BUILD_TARGET: ${{ inputs.BUILD_TARGET || 'vendorboot' }}
+      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '2' }}
 
     steps:
       - name: Checkout & Pre-verify Device Tree
@@ -89,21 +100,21 @@ jobs:
           sudo bash setup/android_build_env.sh || true
           rm -rf /tmp/of_scripts
 
-      - name: Sync OrangeFox fox_${{ inputs.MANIFEST_BRANCH }} Source
+      - name: Sync OrangeFox Source
         run: |
           mkdir -p "${FOX_ROOT}"
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git /tmp/of_sync
           cd /tmp/of_sync
-          ./orangefox_sync.sh --branch "${{ inputs.MANIFEST_BRANCH }}" --path "${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          ./orangefox_sync.sh --branch "${MANIFEST_BRANCH}" --path "${FOX_ROOT}/fox_${MANIFEST_BRANCH}"
           # Free ~20 GB of duplicate .repo git packfiles before compiling
-          rm -rf "${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}/.repo" /tmp/of_sync
+          rm -rf "${FOX_ROOT}/fox_${MANIFEST_BRANCH}/.repo" /tmp/of_sync
           df -h
 
       - name: Install Mover Device Tree & Optional Magisk Addon
         run: |
-          FOX_SRC="${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          FOX_SRC="${FOX_ROOT}/fox_${MANIFEST_BRANCH}"
           rm -rf "${FOX_SRC}/${DEVICE_PATH}"
           mkdir -p "$(dirname "${FOX_SRC}/${DEVICE_PATH}")"
           cp -a "${GITHUB_WORKSPACE}/device_tree" "${FOX_SRC}/${DEVICE_PATH}"
@@ -113,15 +124,15 @@ jobs:
           mkdir -p "$HOME/Magisk"
           curl -fsSL "https://github.com/topjohnwu/Magisk/releases/download/v28.1/Magisk-v28.1.apk" -o "$HOME/Magisk/Magisk.zip" || rm -f "$HOME/Magisk/Magisk.zip"
 
-      - name: Compile OrangeFox (${{ inputs.BUILD_TARGET }}image)
+      - name: Compile OrangeFox
         shell: /bin/bash -eo pipefail {0}
         run: |
-          FOX_SRC="${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          FOX_SRC="${FOX_ROOT}/fox_${MANIFEST_BRANCH}"
           cd "${FOX_SRC}"
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL="C"
           export FOX_BUILD_DEVICE="${DEVICE_NAME}"
-          export FOX_MAINTAINER_PATCH_VERSION="${{ inputs.FOX_PATCH_VERSION }}"
+          export FOX_MAINTAINER_PATCH_VERSION="${FOX_PATCH_VERSION}"
 
           set +e
           source build/envsetup.sh
@@ -133,11 +144,11 @@ jobs:
             exit "$LUNCH_RC"
           fi
 
-          mka adbd "${{ inputs.BUILD_TARGET }}image"
+          mka adbd "${BUILD_TARGET}image"
 
       - name: Verify Output & Package Release Files
         run: |
-          FOX_SRC="${FOX_ROOT}/fox_${{ inputs.MANIFEST_BRANCH }}"
+          FOX_SRC="${FOX_ROOT}/fox_${MANIFEST_BRANCH}"
           OUT_DIR="${FOX_SRC}/out/target/product/${DEVICE_NAME}"
           ls -lh "${OUT_DIR}"
 
@@ -180,21 +191,21 @@ jobs:
         with:
           name: build-error-logs-${{ github.run_id }}
           path: |
-            ${{ env.FOX_ROOT }}/fox_${{ inputs.MANIFEST_BRANCH }}/out/error.log
-            ${{ env.FOX_ROOT }}/fox_${{ inputs.MANIFEST_BRANCH }}/out/soong*.log
+            ${{ env.FOX_ROOT }}/fox_${{ env.MANIFEST_BRANCH }}/out/error.log
+            ${{ env.FOX_ROOT }}/fox_${{ env.MANIFEST_BRANCH }}/out/soong*.log
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Publish GitHub Release
-        if: success() && inputs.CREATE_RELEASE
+        if: success() && (github.event_name == 'push' || inputs.CREATE_RELEASE)
         uses: softprops/action-gh-release@v2
         with:
-          name: OrangeFox R11.3 (${{ inputs.MANIFEST_BRANCH }}) - Up_Mobile Mover Edition (${{ env.BUILD_DATE }})
-          tag_name: fox-${{ inputs.MANIFEST_BRANCH }}-${{ env.BUILD_DATE }}-${{ github.run_number }}
+          name: OrangeFox R12.0_1 (${{ env.MANIFEST_BRANCH }}) - Up_Mobile Mover Edition (${{ env.BUILD_DATE }} #${{ github.run_number }})
+          tag_name: fox-${{ env.MANIFEST_BRANCH }}-${{ env.BUILD_DATE }}-${{ github.run_number }}
           files: ${{ env.RELEASE_DIR }}/*
           body: |
             ### OrangeFox Recovery (Native Source Build) — Up_Mobile Mover Edition (`mt6895`)
-            - **OrangeFox Branch**: `fox_${{ inputs.MANIFEST_BRANCH }}`
+            - **OrangeFox Branch**: `fox_${{ env.MANIFEST_BRANCH }}` (Patch `${{ env.FOX_PATCH_VERSION }}`)
             - **Device Tree Commit**: `${{ env.COMMIT_ID }}`
             - **Target Partition**: `vendor_boot` (`fastboot flash vendor_boot_a vendor_boot.img`)
-            - **Included Hardware Fixes**: TrustKernel KeyMint AIDL V1 + Keystore2 FBEv2 decryption, DSU stale flag tmpfs mask, BGRA_8888 DRM display, recovery-only `icnl9922c.ko` SPI touch loading, gated FunctionFS MTP, no blocking vibrator HAL wait.
+            - **Included Hardware Fixes**: TrustKernel KeyMint AIDL V1 + Keystore2 FBEv2 decryption (`post-fs` TEE startup), DSU stale flag tmpfs mask, `RGBX_8888` (`DRM_FORMAT_XBGR8888`) display color fix, recovery-only `icnl9922c.ko` SPI touch loading, gated FunctionFS MTP, no blocking vibrator HAL wait.

@@ -46,7 +46,9 @@ def check_tree(tree_dir: Path):
     root = tree_dir / "recovery/root"
     assert (tree_dir / "prebuilt/dtb").stat().st_size == 313681, "DTB size mismatch!"
     bc = (tree_dir / "BoardConfig.mk").read_text(encoding="utf-8")
-    assert "TARGET_RECOVERY_PIXEL_FORMAT := BGRA_8888" in bc, "Pixel format must be BGRA_8888!"
+    assert "TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888" in bc, "Pixel format must be RGBX_8888 (DRM_FORMAT_XBGR8888)!"
+    rc_mtk = (root / "init.recovery.mt6895.rc").read_text(encoding="utf-8")
+    assert "on property:twrp.modules.loaded=true" not in rc_mtk and "start teed-recovery" in rc_mtk, "teed-recovery must start in post-fs without waiting for twrp.modules.loaded!"
     assert "TW_SUPPORT_INPUT_AIDL_HAPTICS :=" not in bc, "Blocking Xiaomi haptics macro must stay disabled!"
     assert "PLATFORM_SECURITY_PATCH := 2024-11-05" in bc, "Security patch must match stock 2024-11-05!"
 
