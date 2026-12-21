@@ -1,23 +1,23 @@
 # OrangeFox partition flags for Up_Mobile Mover_Edition (MT6895)
 
 /metadata       ext4    /dev/block/by-name/metadata     flags=display="Metadata";backup=1
-/data           f2fs    /dev/block/by-name/userdata      flags=display="Userdata";fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized,keydirectory=/metadata/vold/metadata_encryption
+/data           f2fs    /dev/block/by-name/userdata     flags=display="Userdata";fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized,keydirectory=/metadata/vold/metadata_encryption
 
-# Super Partitions
-/super          emmc    /dev/block/by-name/super         flags=display="Super Image";backup=1;flashimg=1
+# Super Partition
+/super          emmc    /dev/block/by-name/super        flags=display="Super Image";backup=1;flashimg=1
 
-# Boot
-/boot           emmc    /dev/block/by-name/boot          flags=display="Boot Image";slotselect;backup=1;flashimg=1
-/vendor_boot    emmc    /dev/block/by-name/vendor_boot   flags=display="Vendor Boot Image";slotselect;backup=1;flashimg=1
-/dtbo           emmc    /dev/block/by-name/dtbo          flags=display="DTBO";slotselect;backup=1;flashimg=1
-/vbmeta         emmc    /dev/block/by-name/vbmeta        flags=display="Verified Boot Metadata";slotselect;backup=1;flashimg=1
+# Core A/B Boot & Verified Boot Partitions
+/boot           emmc    /dev/block/by-name/boot         flags=display="Boot Image";slotselect;backup=1;flashimg=1
+/init_boot      emmc    /dev/block/by-name/init_boot    flags=display="Init_Boot Image";slotselect;backup=1;flashimg=1
+/vendor_boot    emmc    /dev/block/by-name/vendor_boot  flags=display="Vendor Boot Image";slotselect;backup=1;flashimg=1
+/dtbo           emmc    /dev/block/by-name/dtbo         flags=display="DTBO";slotselect;backup=1;flashimg=1
+/vbmeta         emmc    /dev/block/by-name/vbmeta       flags=display="Verified Boot Metadata";slotselect;backup=1;flashimg=1
 /vbmeta_system  emmc    /dev/block/by-name/vbmeta_system flags=display="System Verified Boot";slotselect;backup=1;flashimg=1
 /vbmeta_vendor  emmc    /dev/block/by-name/vbmeta_vendor flags=display="Vendor Verified Boot";slotselect;backup=1;flashimg=1
 
-# Persistent Firmware & Properties
-/persist        emmc    /dev/block/by-name/persist       flags=display="Persistent";backup=1;flashimg=1
-
-# IMEI / NV Partitions
+# Non-slotted Persistent, Bootlogo & NV/IMEI Partitions
+/persist                emmc    /dev/block/by-name/persist      flags=display="Persistent";backup=1;flashimg=1
+/logo                   emmc    /dev/block/by-name/logo         flags=display="Bootlogo";backup=1;flashimg=1
 /protect_f              ext4    /dev/block/by-name/protect1     flags=display="Protect_F"
 /protect_s              ext4    /dev/block/by-name/protect2     flags=display="Protect_S"
 /nvdata                 ext4    /dev/block/by-name/nvdata       flags=display="NV Data"
@@ -32,29 +32,31 @@
 /misc                   emmc    /dev/block/by-name/misc         flags=display="Miscellaneous";backup=1;flashimg=1
 
 # A/B Firmware Partitions
-/apusys         emmc    /dev/block/by-name/apusys        flags=display="AI Processing Unit";slotselect;backup=1;flashimg=1
-/ccu            emmc    /dev/block/by-name/ccu           flags=display="Camera Control Unit";slotselect;backup=1;flashimg=1
-/dpm            emmc    /dev/block/by-name/dpm           flags=display="DRAM Power Management";slotselect;backup=1;flashimg=1
-/gpueb          emmc    /dev/block/by-name/gpueb         flags=display="GPU Extension";slotselect;backup=1;flashimg=1
-/gz             emmc    /dev/block/by-name/gz            flags=display="GenieZone";slotselect;backup=1;flashimg=1
-/lk             emmc    /dev/block/by-name/lk            flags=display="Little Kernel";slotselect;backup=1;flashimg=1
-/logo           emmc    /dev/block/by-name/logo          flags=display="Bootlogo";slotselect;backup=1;flashimg=1
-/mcf_ota        ext4    /dev/block/by-name/mcf_ota       flags=display="Modem Config";slotselect
-/mcf_ota_image  emmc    /dev/block/by-name/mcf_ota       flags=display="Modem Config";slotselect;backup=1;flashimg=1
-/mcupm          emmc    /dev/block/by-name/mcupm         flags=display="MCU Power Mgmt";slotselect;backup=1;flashimg=1
-/md1img         emmc    /dev/block/by-name/md1img        flags=display="Modem Baseband";slotselect;backup=1;flashimg=1
-/mvpu_algo      emmc    /dev/block/by-name/mvpu_algo     flags=display="MVPU Algorithm";slotselect;backup=1;flashimg=1
-/pi_img         emmc    /dev/block/by-name/pi_img        flags=display="PICACHU";slotselect;backup=1;flashimg=1
-/scp            emmc    /dev/block/by-name/scp           flags=display="System Companion Processor";slotselect;backup=1;flashimg=1
-/spmfw          emmc    /dev/block/by-name/spmfw         flags=display="SPM Firmware";slotselect;backup=1;flashimg=1
-/sspm           emmc    /dev/block/by-name/sspm          flags=display="Secure SPM";slotselect;backup=1;flashimg=1
-/tee            emmc    /dev/block/by-name/tee           flags=display="TEE";slotselect;backup=1;flashimg=1
-/vcp            emmc    /dev/block/by-name/vcp           flags=display="Video Driver";slotselect;backup=1;flashimg=1
+/apusys         emmc    /dev/block/by-name/apusys       flags=display="AI Processing Unit";slotselect;backup=1;flashimg=1
+/ccu            emmc    /dev/block/by-name/ccu          flags=display="Camera Control Unit";slotselect;backup=1;flashimg=1
+/dpm            emmc    /dev/block/by-name/dpm          flags=display="DRAM Power Management";slotselect;backup=1;flashimg=1
+/gpueb          emmc    /dev/block/by-name/gpueb        flags=display="GPU Extension";slotselect;backup=1;flashimg=1
+/gz             emmc    /dev/block/by-name/gz           flags=display="GenieZone";slotselect;backup=1;flashimg=1
+/lk             emmc    /dev/block/by-name/lk           flags=display="Little Kernel";slotselect;backup=1;flashimg=1
+/mcf_ota        ext4    /dev/block/by-name/mcf_ota      flags=display="Modem Config";slotselect
+/mcf_ota_image  emmc    /dev/block/by-name/mcf_ota      flags=display="Modem Config";slotselect;backup=1;flashimg=1
+/mcupm          emmc    /dev/block/by-name/mcupm        flags=display="MCU Power Mgmt";slotselect;backup=1;flashimg=1
+/md1img         emmc    /dev/block/by-name/md1img       flags=display="Modem Baseband";slotselect;backup=1;flashimg=1
+/mvpu_algo      emmc    /dev/block/by-name/mvpu_algo    flags=display="MVPU Algorithm";slotselect;backup=1;flashimg=1
+/pi_img         emmc    /dev/block/by-name/pi_img       flags=display="PICACHU";slotselect;backup=1;flashimg=1
+/scp            emmc    /dev/block/by-name/scp          flags=display="System Companion Processor";slotselect;backup=1;flashimg=1
+/spmfw          emmc    /dev/block/by-name/spmfw        flags=display="SPM Firmware";slotselect;backup=1;flashimg=1
+/sspm           emmc    /dev/block/by-name/sspm         flags=display="Secure SPM";slotselect;backup=1;flashimg=1
+/tee            emmc    /dev/block/by-name/tee          flags=display="TEE";slotselect;backup=1;flashimg=1
+/vcp            emmc    /dev/block/by-name/vcp          flags=display="Video Driver";slotselect;backup=1;flashimg=1
 
 # Removable Storage
-/usb_otg        auto    /dev/block/sdd1                  flags=display="External Storage (USB-OTG)";storage;wipeingui;removable;fsflags=utf8
+/usb_otg        auto    /dev/block/sdd1                 flags=display="External Storage (USB-OTG)";storage;wipeingui;removable;fsflags=utf8
 
-/system_root  ext4  /dev/block/by-name/system       flags=display="System";slotselect;logical;backup=1;flashimg=1;Mount_In_TWRP
-/vendor       ext4  /dev/block/by-name/vendor        flags=display="Vendor";slotselect;logical;Mount_In_TWRP
-/product      ext4  /dev/block/by-name/product       flags=display="Product";slotselect;logical;backup=1;Mount_In_TWRP
-/system_ext   ext4  /dev/block/by-name/system_ext    flags=display="System_EXT";slotselect;logical;backup=1;Mount_In_TWRP
+# Logical Partitions
+/system_root    ext4    /dev/block/by-name/system       flags=display="System";slotselect;logical;backup=1;flashimg=1
+/vendor         ext4    /dev/block/by-name/vendor       flags=display="Vendor";slotselect;logical;backup=1
+/product        ext4    /dev/block/by-name/product      flags=display="Product";slotselect;logical;backup=1
+/system_ext     ext4    /dev/block/by-name/system_ext   flags=display="System_EXT";slotselect;logical;backup=1
+/vendor_dlkm    ext4    /dev/block/by-name/vendor_dlkm  flags=display="Vendor_DLKM";slotselect;logical;backup=1
+/odm_dlkm       ext4    /dev/block/by-name/odm_dlkm     flags=display="ODM_DLKM";slotselect;logical;backup=1

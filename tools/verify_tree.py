@@ -82,6 +82,13 @@ def check_tree(tree_dir: Path):
 
     oversized = [p for p in tree_dir.rglob("*") if ".git" not in p.parts and p.is_file() and p.stat().st_size >= 95 * 1024 * 1024]
     assert not oversized, f"Files >= 95MB block GitHub push: {oversized}"
+    usb_rc = (root / "init.recovery.usb.rc").read_text(encoding="utf-8")
+    assert "0x4EE2" in usb_rc and "0xFF48" not in usb_rc, "USB MTP+ADB must use Google composite PID 0x4EE2!"
+    tflags = (root / "system/etc/twrp.flags").read_text(encoding="utf-8")
+    assert "Mount_In_TWRP" not in tflags and "/init_boot" in tflags, "twrp.flags must include /init_boot without Mount_In_TWRP!"
+    for ln in tflags.splitlines():
+        if ln.strip().startswith("/logo"):
+            assert "slotselect" not in ln, "/logo is non-slotted and must not carry slotselect!"
     print("[OK] Static device tree verification passed!")
 
 
