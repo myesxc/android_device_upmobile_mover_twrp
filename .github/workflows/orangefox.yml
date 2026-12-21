@@ -23,12 +23,13 @@ on:
       FOX_PATCH_VERSION:
         description: '维护者补丁版本号 (FOX_MAINTAINER_PATCH_VERSION)'
         required: true
-        default: '3'
+        default: '4'
         type: choice
         options:
           - '2'
           - '3'
           - '4'
+          - '5'
       CREATE_RELEASE:
         description: '构建成功后自动发布到 GitHub Releases'
         required: true
@@ -47,7 +48,7 @@ jobs:
       FOX_ROOT: ${{ github.workspace }}/OrangeFox
       MANIFEST_BRANCH: ${{ inputs.MANIFEST_BRANCH || '12.1' }}
       BUILD_TARGET: ${{ inputs.BUILD_TARGET || 'vendorboot' }}
-      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '3' }}
+      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '4' }}
 
     steps:
       - name: Checkout & Pre-verify Device Tree

@@ -4,7 +4,7 @@
 #
 
 # Maintainer
-OF_MAINTAINER := upm-port
+OF_MAINTAINER := myesxc
 
 # Screen settings (1080x2460)
 OF_SCREEN_H := 2460
