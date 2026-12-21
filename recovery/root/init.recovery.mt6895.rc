@@ -1,0 +1,158 @@
+import /init.recovery.project.rc
+
+on early-init
+    mkdir /dev/binderfs
+    mount binder binder /dev/binderfs stats=global
+    symlink /dev/binderfs/binder /dev/binder
+    symlink /dev/binderfs/hwbinder /dev/hwbinder
+    symlink /dev/binderfs/vndbinder /dev/vndbinder
+    chmod 0666 /dev/binderfs/binder
+    chmod 0666 /dev/binderfs/hwbinder
+    chmod 0666 /dev/binderfs/vndbinder
+
+on init
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller "11201000.usb0"
+    setprop sys.usb.ffs.aio_compat 1
+    # 挂载 cpuset cgroup（必须先挂载才能操作子目录）
+    mkdir /dev/cpuset 0755 root root
+    mount cpuset cpuset /dev/cpuset nodev noexec nosuid
+    mkdir /dev/cpuset/foreground
+    write /dev/cpuset/foreground/cpus 0-7
+    write /dev/cpuset/foreground/mems 0
+    chown system system /dev/cpuset/foreground/tasks
+    chmod 0664 /dev/cpuset/foreground/tasks
+    # 同时为 foreground/boost 创建，部分服务也会用到
+    mkdir /dev/cpuset/foreground/boost
+    write /dev/cpuset/foreground/boost/cpus 0-7
+    write /dev/cpuset/foreground/boost/mems 0
+    chown system system /dev/cpuset/foreground/boost/tasks
+    chmod 0664 /dev/cpuset/foreground/boost/tasks
+    setenforce 0
+    setprop ro.hardware.gatekeeper trustkernel
+    # 触摸 SPI 驱动（Chipone icnl9922c）：只在 recovery 模式加载。
+    # 切勿加入 lib/modules/modules.load —— 那会在正常开机也 insmod，与 hxy_tp 冲突导致 bootloop（v1 变砖教训）。
+    insmod /lib/modules/icnl9922c.ko
+    write /proc/sys/kernel/printk "0 0 0 0"
+
+
+on fs
+    start boot-hal-1-2
+
+    # UFS 块设备兼容性软链接（upmobile 为 UFS 3.1，这些节点真实存在）
+    symlink /dev/block /dev/block/bootdevice
+    symlink /dev/block/sda /dev/block/mmcblk0boot0
+    symlink /dev/block/sdb /dev/block/mmcblk0boot1
+
+    install_keyring
+
+    mkdir /mnt/vendor/persist 0755 system system
+    mkdir /persist 0755 system system
+    mount_all /system/etc/persist.fstab --early
+    restorecon_recursive /mnt/vendor/persist
+    mkdir /mnt/vendor/persist/data 0755 system system
+    mount none /mnt/vendor/persist /persist bind
+
+    # TEE 设备权限
+    chmod 0660 /dev/tee0
+    chmod 0660 /dev/teepriv0
+    chown system system /dev/tee0
+    chown system system /dev/teepriv0
+    chmod 0666 /dev/tkcore_admin
+    chmod 0666 /dev/tkcore_client
+
+    # teed 临时目录
+    mkdir /tmp/t6 0755 root root
+    mkdir /tmp/t6/fs 0755 root root
+    mkdir /tmp/t6/app 0755 root root
+
+    # UFS RPMB 相关节点（UFS 3.1 设备上均存在）
+    chmod 0660 /dev/rpmb0
+    chmod 0660 /dev/mmcblk0rpmb
+    chmod 0660 /dev/0:0:0:49476
+    chmod 0660 /dev/ufs-bsg0
+    chown system system /dev/rpmb0
+    chown system system /dev/mmcblk0rpmb
+    chown system system /dev/0:0:0:49476
+    chown system system /dev/ufs-bsg0
+
+    chmod 0666 /dev/kmsg
+
+    # 删除：pearl 的 start mitee-helper
+    # 原因：upmobile 使用 trustkernel TEE，prop 中 ro.hardware.gatekeeper=trustkernel
+    # 删除：setprop ro.hardware.gatekeeper mitee（同上）
+
+service vendor.keymaster-4-1 /system/bin/hw/android.hardware.keymaster@4.1-service
+    interface android.hardware.keymaster@4.1::IKeymasterDevice default
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+
+service teed-recovery /system/bin/teed --tzdev /dev/tkcore_admin --datapath /tmp/t6/fs --sptapath /vendor/app/t6 --systapath /vendor/app/t6 --rpmbdev /dev/rpmb0 --prot /mnt/vendor/persist/t6 --prot /mnt/vendor/protect_f/tee --prebuilt /vendor/app/t6/data --logpath /tmp/t6/tkcore.log --proprefix vendor.trustkernel
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+
+service vendor.keymint-trustkernel /system/bin/hw/android.hardware.security.keymint-service.trustkernel
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+
+service vendor.keymaster-4-0 /system/bin/hw/android.hardware.keymaster@4.0-service
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+
+service vendor.gatekeeper-1-0 /system/bin/hw/android.hardware.gatekeeper@1.0-service
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+
+on fs && property:ro.debuggable=0
+    # distinguish USB should connect or not, i.e. CDP vs SDP
+
+on post-fs
+    start health-hal-2-1
+
+on boot
+    exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils
+    start mtk.plpath.utils.link
+    setprop sys.usb.config adb
+
+on property:twrp.modules.loaded=true
+    start vendor-watchdog
+    mkdir /mnt/vendor/persist/t6 0755 system system
+    mkdir /mnt/vendor/protect_f 0755 system system
+    mkdir /mnt/vendor/protect_f/tee 0755 system system
+    start teed-recovery
+
+# teed 就绪后再启动 keymint
+on property:vendor.trustkernel.ready=true
+    start vendor.keymint-trustkernel
+    start vendor.gatekeeper-1-0   
+    start vendor.keymaster-4-1
+
+on property:sys.vendor.watchdog=ready
+    start vibratorfeature-hal-service
+
+on property:twrp.super.symlinks_created=true
+    symlink /system_root/system /system
+
+on property:init.svc.vendor.keymint-trustkernel=running
+    mkdir /tmp/misc 0700 root root
+    mkdir /tmp/misc/keystore 0700 root root
+    # 注意：不要 start keystore2 —— OrangeFox 的解密走 vold 直接调用 KeyMint(AIDL)，
+    # keystore2 在本 recovery 里缺少后端依赖会 SIGABRT 每 5s 崩溃重启(loadavg 19+)，导致整机卡顿。
+    # 也不要 start vendor.keymaster-4-0 —— 该 4.0 二进制依赖 libskeymaster4device.so(recovery 无)，CANNOT LINK 直接退出；
+    # 真实 DE 密钥由 TrustKernel keymint(AIDL) 包装，manifest 里声明 keymint 即可。
+
