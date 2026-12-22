@@ -23,13 +23,14 @@ on:
       FOX_PATCH_VERSION:
         description: '维护者补丁版本号 (FOX_MAINTAINER_PATCH_VERSION)'
         required: true
-        default: '4'
+        default: '5'
         type: choice
         options:
           - '2'
           - '3'
           - '4'
           - '5'
+          - '6'
       CREATE_RELEASE:
         description: '构建成功后自动发布到 GitHub Releases'
         required: true
@@ -48,7 +49,7 @@ jobs:
       FOX_ROOT: ${{ github.workspace }}/OrangeFox
       MANIFEST_BRANCH: ${{ inputs.MANIFEST_BRANCH || '12.1' }}
       BUILD_TARGET: ${{ inputs.BUILD_TARGET || 'vendorboot' }}
-      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '4' }}
+      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '5' }}
 
     steps:
       - name: Checkout & Pre-verify Device Tree
@@ -201,7 +202,7 @@ jobs:
         if: success() && (github.event_name == 'push' || inputs.CREATE_RELEASE)
         uses: softprops/action-gh-release@v2
         with:
-          name: OrangeFox R12.0_1 (${{ env.MANIFEST_BRANCH }}) - Up_Mobile Mover Edition (${{ env.BUILD_DATE }} #${{ github.run_number }})
+          name: OrangeFox R12.0_${{ env.FOX_PATCH_VERSION }} (${{ env.MANIFEST_BRANCH }}) - Up_Mobile Mover Edition (${{ env.BUILD_DATE }} #${{ github.run_number }})
           tag_name: fox-${{ env.MANIFEST_BRANCH }}-${{ env.BUILD_DATE }}-${{ github.run_number }}
           files: ${{ env.RELEASE_DIR }}/*
           body: |

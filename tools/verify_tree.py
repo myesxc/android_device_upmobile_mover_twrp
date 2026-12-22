@@ -94,6 +94,13 @@ def check_tree(tree_dir: Path):
         s = ln.strip()
         if s.startswith(("OF_DEFAULT_TIMEZONE", "OF_QUICK_BACKUP_LIST", "OF_MAINTAINER")):
             assert '"' not in s, f"Makefile variable must not contain literal quotes (orangefox.mk wraps CFLAGS): {s}"
+    for ln in tflags.splitlines():
+        s_ln = ln.strip()
+        if s_ln.startswith("/system_root"):
+            assert "flashimg=1" not in s_ln, "/system_root (ext4) must not carry flashimg=1 (use /system_image emmc)!"
+    assert "/system_image" in tflags and "/dev/block/mapper/system" in tflags, "Missing emmc /system_image flash target in twrp.flags!"
+    foxdsu_txt = (root / "system/bin/foxdsu.sh").read_text(encoding="utf-8")
+    assert "umount -l /metadata/gsi/dsu" in foxdsu_txt and "dmctl delete" in foxdsu_txt, "foxdsu.sh must auto-unmount /metadata/gsi/dsu and clean inactive-slot super dm mappings!"
     print("[OK] Static device tree verification passed!")
 
 

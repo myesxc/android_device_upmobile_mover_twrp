@@ -54,9 +54,15 @@
 /usb_otg        auto    /dev/block/sdd1                 flags=display="External Storage (USB-OTG)";storage;wipeingui;removable;fsflags=utf8
 
 # Logical Partitions
-/system_root    ext4    /dev/block/by-name/system       flags=display="System";slotselect;logical;backup=1;flashimg=1
+/system_root    ext4    /dev/block/by-name/system       flags=display="System";slotselect;logical;backup=1
 /vendor         ext4    /dev/block/by-name/vendor       flags=display="Vendor";slotselect;logical;backup=1
 /product        ext4    /dev/block/by-name/product      flags=display="Product";slotselect;logical;backup=1
 /system_ext     ext4    /dev/block/by-name/system_ext   flags=display="System_EXT";slotselect;logical;backup=1
 /vendor_dlkm    ext4    /dev/block/by-name/vendor_dlkm  flags=display="Vendor_DLKM";slotselect;logical;backup=1
 /odm_dlkm       ext4    /dev/block/by-name/odm_dlkm     flags=display="ODM_DLKM";slotselect;logical;backup=1
+
+# Logical Partition Raw Images (Flashable / DD Backup)
+/system_image       emmc    /dev/block/mapper/system        flags=display="System Image";slotselect;backup=1;flashimg=1
+/vendor_image       emmc    /dev/block/mapper/vendor        flags=display="Vendor Image";slotselect;backup=1;flashimg=1
+/product_image      emmc    /dev/block/mapper/product       flags=display="Product Image";slotselect;backup=1;flashimg=1
+/system_ext_image   emmc    /dev/block/mapper/system_ext    flags=display="System_EXT Image";slotselect;backup=1;flashimg=1
