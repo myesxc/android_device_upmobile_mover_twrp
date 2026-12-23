@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Patch OrangeFox fox_12.1 bootable/recovery/partition.cpp for safe pure-GUI /system_image auto-resize."""
+"""Patch OrangeFox fox_12.1 bootable/recovery/partition.cpp for exact-4KiB pure-GUI /system_image auto-resize (R12.0_8)."""
 import os
 import pathlib
 import re
 import sys
 
 
-MARKER = "Fox_Safe_AutoResize_System_Logical"
+MARKER = "Fox_Safe_AutoResize_System_Logical_V2"
 
 INCLUDES_INJECT = """#include <sparse_format.h>
 #include <algorithm>
@@ -24,6 +24,7 @@ INCLUDES_INJECT = """#include <sparse_format.h>
 HELPERS_CPP = r"""
 namespace {
 
+// Marker: Fox_Safe_AutoResize_System_Logical_V2
 struct FoxExtentSpan {
 	uint64_t start_sector;
 	uint64_t end_sector;
@@ -78,6 +79,19 @@ static uint32_t Fox_Slot_Number_For_Suffix(const std::string& suffix) {
 	return 0U;
 }
 
+static bool Fox_Align_Up_Checked(uint64_t val, uint64_t align, uint64_t* out) {
+	if (!out || align == 0) return false;
+	uint64_t rem = val % align;
+	if (rem == 0) {
+		*out = val;
+		return true;
+	}
+	uint64_t add = align - rem;
+	if (val > UINT64_MAX - add) return false;
+	*out = val + add;
+	return true;
+}
+
 static bool Fox_Get_Required_Image_Bytes(const std::string& full_filename,
                                          bool allow_sparse,
                                          uint64_t* out_required_bytes,
@@ -118,7 +132,7 @@ static bool Fox_Get_Required_Image_Bytes(const std::string& full_filename,
 		}
 		uint64_t expanded_bytes = total_blks * blk_sz;
 		*out_is_sparse = true;
-		*out_required_bytes = (expanded_bytes > file_size) ? expanded_bytes : file_size;
+		*out_required_bytes = expanded_bytes;
 		LOGINFO("Sparse image '%s': on-disk=%llu bytes, expanded=%llu bytes\n",
 		        full_filename.c_str(),
 		        static_cast<unsigned long long>(file_size),
@@ -127,13 +141,42 @@ static bool Fox_Get_Required_Image_Bytes(const std::string& full_filename,
 	return true;
 }
 
+static void Fox_Relocate_Trailing_Avb_Footer_If_Padded(const std::string& bdev_path,
+                                                       uint64_t written_bytes,
+                                                       uint64_t partition_bytes) {
+	if (partition_bytes <= written_bytes || written_bytes < 64ULL) return;
+	if ((partition_bytes - written_bytes) >= 4096ULL) return;
+
+	int fd = open(bdev_path.c_str(), O_RDWR | O_CLOEXEC | O_LARGEFILE);
+	if (fd < 0) return;
+
+	uint8_t footer[64];
+	off64_t src_off = static_cast<off64_t>(written_bytes - 64ULL);
+	if (pread64(fd, footer, sizeof(footer), src_off) == static_cast<ssize_t>(sizeof(footer)) &&
+	    memcmp(footer, "AVBf", 4) == 0) {
+		size_t gap_total = static_cast<size_t>(partition_bytes - written_bytes);
+		std::vector<uint8_t> zeros(gap_total, 0);
+		uint8_t zero64[64];
+		memset(zero64, 0, sizeof(zero64));
+		pwrite64(fd, zero64, sizeof(zero64), src_off);
+		pwrite64(fd, zeros.data(), zeros.size(), static_cast<off64_t>(written_bytes));
+		pwrite64(fd, footer, sizeof(footer), static_cast<off64_t>(partition_bytes - 64ULL));
+		fsync(fd);
+		LOGINFO("[Super Auto-Resize] Relocated trailing AVBf footer from %llu to %llu on '%s'\n",
+		        static_cast<unsigned long long>(written_bytes - 64ULL),
+		        static_cast<unsigned long long>(partition_bytes - 64ULL),
+		        bdev_path.c_str());
+	}
+	close(fd);
+}
+
 static bool Fox_Audit_Super_Metadata_Safety(
     const android::fs_mgr::LpMetadata& orig_meta,
     const android::fs_mgr::LpMetadata& new_meta,
     const std::string& target_part_name,
     const std::map<std::string, FoxPartitionSnapshot>& non_target_snapshot,
     uint64_t super_phys_bytes,
-    uint64_t required_target_bytes,
+    uint64_t expected_target_bytes,
     std::string* err_reason) {
 
 	auto fail = [&](const std::string& msg) -> bool {
@@ -254,8 +297,9 @@ static bool Fox_Audit_Super_Metadata_Safety(
 	if (observed_non_target != non_target_snapshot.size()) {
 		return fail("Non-target partition count changed during resize");
 	}
-	if (target_linear_bytes < required_target_bytes) {
-		return fail("Exported target partition size is smaller than requested size");
+	if (target_linear_bytes != expected_target_bytes) {
+		return fail("Exported target partition size (" + std::to_string(target_linear_bytes) +
+		            ") != exact 4KiB-aligned expected size (" + std::to_string(expected_target_bytes) + ")");
 	}
 
 	std::sort(all_spans.begin(), all_spans.end(),
@@ -337,7 +381,7 @@ static void Fox_Refresh_Symlink(const std::string& target, const std::string& li
 static bool Fox_Safe_AutoResize_System_Logical(uint64_t required_bytes,
                                                std::string* out_dm_path,
                                                uint64_t* out_new_size) {
-	if (!out_dm_path || !out_new_size) return false;
+	if (!out_dm_path || !out_new_size || required_bytes == 0) return false;
 
 	std::string slot_suffix = PartitionManager.Get_Active_Slot_Suffix();
 	if (slot_suffix.empty()) {
@@ -426,23 +470,15 @@ static bool Fox_Safe_AutoResize_System_Logical(uint64_t required_bytes,
 		return false;
 	}
 
-	uint64_t align_bytes = 1024ULL * 1024ULL;
-	if (!orig_meta->block_devices.empty() &&
-	    orig_meta->block_devices[0].alignment >= 4096 &&
-	    (orig_meta->block_devices[0].alignment % 4096) == 0) {
-		align_bytes = std::max<uint64_t>(align_bytes, orig_meta->block_devices[0].alignment);
-	}
+	// Align strictly to logical_block_size (4096 bytes), matching fastbootd & lptools!
 	uint64_t lbs = std::max<uint64_t>(builder->logical_block_size(), 4096ULL);
-	if ((align_bytes % lbs) != 0) {
-		align_bytes = ((align_bytes + lbs - 1ULL) / lbs) * lbs;
+	if ((lbs % LP_SECTOR_SIZE) != 0) {
+		if (!Fox_Align_Up_Checked(lbs, LP_SECTOR_SIZE, &lbs)) return false;
 	}
-	if (required_bytes > UINT64_MAX - align_bytes) {
+	uint64_t aligned_target_bytes = 0;
+	if (!Fox_Align_Up_Checked(required_bytes, lbs, &aligned_target_bytes)) {
 		LOGERR("[Super Auto-Resize] Requested image size overflow\n");
 		return false;
-	}
-	uint64_t aligned_target_bytes = ((required_bytes + align_bytes - 1ULL) / align_bytes) * align_bytes;
-	if (aligned_target_bytes <= old_target_bytes) {
-		aligned_target_bytes = old_target_bytes;
 	}
 
 	uint64_t free_pool_bytes = 0;
@@ -453,10 +489,12 @@ static bool Fox_Safe_AutoResize_System_Logical(uint64_t required_bytes,
 	}
 	uint64_t max_growable_bytes = old_target_bytes + free_pool_bytes;
 
-	gui_print("[Super Auto-Resize] Target %s: current=%llu MB, needed=%llu MB, max_safe=%llu MB\n",
+	const char* action_tag = (aligned_target_bytes > old_target_bytes) ? "Growing" : "Fitting";
+	gui_print("[Super Auto-Resize] %s %s to exact 4K image size: %llu B -> %llu B (max_safe=%llu MB)\n",
+	          action_tag,
 	          target_part_name.c_str(),
-	          static_cast<unsigned long long>(old_target_bytes / (1024ULL * 1024ULL)),
-	          static_cast<unsigned long long>(aligned_target_bytes / (1024ULL * 1024ULL)),
+	          static_cast<unsigned long long>(old_target_bytes),
+	          static_cast<unsigned long long>(aligned_target_bytes),
 	          static_cast<unsigned long long>(max_growable_bytes / (1024ULL * 1024ULL)));
 
 	if (aligned_target_bytes > max_growable_bytes) {
@@ -555,11 +593,11 @@ static bool Fox_Safe_AutoResize_System_Logical(uint64_t required_bytes,
 	}
 
 	uint64_t new_blk_bytes = TWFunc::IOCTL_Get_Block_Size(real_dm_path.c_str());
-	if (new_blk_bytes < required_bytes || new_blk_bytes > super_phys_bytes) {
-		LOGERR("[Super Auto-Resize] Kernel BLKGETSIZE64 mismatch on '%s' (%llu bytes, required %llu)\n",
+	if (new_blk_bytes != aligned_target_bytes || new_blk_bytes > super_phys_bytes) {
+		LOGERR("[Super Auto-Resize] Kernel BLKGETSIZE64 mismatch on '%s' (%llu bytes, expected %llu)\n",
 		       real_dm_path.c_str(),
 		       static_cast<unsigned long long>(new_blk_bytes),
-		       static_cast<unsigned long long>(required_bytes));
+		       static_cast<unsigned long long>(aligned_target_bytes));
 		return false;
 	}
 
@@ -568,10 +606,10 @@ static bool Fox_Safe_AutoResize_System_Logical(uint64_t required_bytes,
 	Fox_Refresh_Symlink(real_dm_path, "/dev/block/by-name/system");
 	Fox_Refresh_Symlink(real_dm_path, "/dev/block/bootdevice/by-name/system");
 
-	gui_print("[Super Auto-Resize] Verified %s -> %s (%llu MB, non-overlapping inside super)\n",
+	gui_print("[Super Auto-Resize] Verified %s -> %s (%llu B, exact 4K fit, non-overlapping)\n",
 	          target_part_name.c_str(),
 	          real_dm_path.c_str(),
-	          static_cast<unsigned long long>(new_blk_bytes / (1024ULL * 1024ULL)));
+	          static_cast<unsigned long long>(new_blk_bytes));
 
 	*out_dm_path = real_dm_path;
 	*out_new_size = new_blk_bytes;
@@ -610,8 +648,12 @@ NEW_FLASH_METHODS = r"""bool TWPartition::Flash_Image(PartitionSettings *part_se
 			return false;
 		}
 
+		uint64_t exact_4k_bytes = required_bytes;
+		Fox_Align_Up_Checked(required_bytes, 4096ULL, &exact_4k_bytes);
+
 		unsigned long long image_size = static_cast<unsigned long long>(required_bytes);
-		if (image_size > Size && Mount_Point == "/system_image" && !part_settings->adbbackup) {
+		if (Mount_Point == "/system_image" && !part_settings->adbbackup &&
+		    required_bytes > 0 && static_cast<unsigned long long>(exact_4k_bytes) != Size) {
 			UnMount(false);
 			std::string new_dm_path;
 			uint64_t new_blk_bytes = 0;
@@ -628,6 +670,9 @@ NEW_FLASH_METHODS = r"""bool TWPartition::Flash_Image(PartitionSettings *part_se
 					sys_root->Is_Present = true;
 					sys_root->Size = static_cast<unsigned long long>(new_blk_bytes);
 				}
+			} else if (image_size <= Size) {
+				LOGERR("[Super Auto-Resize] Exact-fit shrink did not complete; keeping current partition size %llu\n",
+				       Size);
 			}
 		}
 
@@ -655,12 +700,17 @@ NEW_FLASH_METHODS = r"""bool TWPartition::Flash_Image(PartitionSettings *part_se
 				gui_err("img_size_err=Size of image is larger than target device");
 				return false;
 			}
-			if (!part_settings->adbbackup) {
-				if (detected_sparse || Is_Sparse_Image(full_filename)) {
-					return Flash_Sparse_Image(full_filename);
-				}
+			bool flash_ok = false;
+			if (!part_settings->adbbackup && (detected_sparse || Is_Sparse_Image(full_filename))) {
+				flash_ok = Flash_Sparse_Image(full_filename);
+			} else {
+				flash_ok = Raw_Read_Write(part_settings);
 			}
-			return Raw_Read_Write(part_settings);
+			if (flash_ok && Mount_Point == "/system_image" && !part_settings->adbbackup &&
+			    live_bdev_size > image_size) {
+				Fox_Relocate_Trailing_Avb_Footer_If_Padded(Actual_Block_Device, required_bytes, live_bdev_size);
+			}
+			return flash_ok;
 		} else if (Backup_Method == BM_FLASH_UTILS) {
 			return Flash_Image_FI(full_filename, NULL);
 		}
@@ -797,7 +847,7 @@ bool TWPartition::Flash_Sparse_Image(const string& Filename) {
     assert out.count("{") == out.count("}"), "Unbalanced braces in patched partition.cpp!"
     out2, n2 = patch_partition_cpp(out)
     assert n2 == 1 and out2 == out, "Idempotency check failed!"
-    print("[OK] patch_super_autoresize.py self-test passed!")
+    print("[OK] patch_super_autoresize.py (R12.0_8 exact-4KiB) self-test passed!")
 
 
 def main():
@@ -815,10 +865,10 @@ def main():
 
     src = target.read_text(encoding="utf-8")
     new_src, n = patch_partition_cpp(src)
-    assert n == 1, f"Failed to patch {target} for safe /system_image auto-resize!"
+    assert n == 1, f"Failed to patch {target} for exact-4KiB /system_image auto-resize!"
     if new_src != src:
         target.write_text(new_src, encoding="utf-8")
-    print(f"[OK] Patched {target} with 4-layer safe /system_image auto-resize & sparse header audit")
+    print(f"[OK] Patched {target} with 4-layer exact-4KiB /system_image auto-resize & AVBf alignment")
 
 
 if __name__ == "__main__":
