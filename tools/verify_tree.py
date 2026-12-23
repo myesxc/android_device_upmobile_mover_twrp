@@ -103,6 +103,9 @@ def check_tree(tree_dir: Path):
     foxdsu_txt = (root / "system/bin/foxdsu.sh").read_text(encoding="utf-8")
     assert "umount -l /metadata/gsi/dsu" in foxdsu_txt and "dmctl delete" in foxdsu_txt, "foxdsu.sh must auto-unmount /metadata/gsi/dsu and clean inactive-slot super dm mappings!"
     assert "start sync-rom-props" in rc_mtk and "on property:vendor.mover.rom_props_synced=1" in rc_mtk, "Pre-KeyMint sync-rom-props chain missing in init.recovery.mt6895.rc!"
+    for patcher in ["tools/patch_fscrypt.py", "tools/patch_super_autoresize.py"]:
+        pp = tree_dir / patcher
+        assert pp.is_file() and os.access(pp, os.X_OK), f"{patcher} missing or not executable!"
     print("[OK] Static device tree verification passed!")
 
 

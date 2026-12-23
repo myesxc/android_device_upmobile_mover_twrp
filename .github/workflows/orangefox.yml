@@ -23,7 +23,7 @@ on:
       FOX_PATCH_VERSION:
         description: '维护者补丁版本号 (FOX_MAINTAINER_PATCH_VERSION)'
         required: true
-        default: '6'
+        default: '7'
         type: choice
         options:
           - '2'
@@ -32,6 +32,7 @@ on:
           - '5'
           - '6'
           - '7'
+          - '8'
       CREATE_RELEASE:
         description: '构建成功后自动发布到 GitHub Releases'
         required: true
@@ -50,7 +51,7 @@ jobs:
       FOX_ROOT: ${{ github.workspace }}/OrangeFox
       MANIFEST_BRANCH: ${{ inputs.MANIFEST_BRANCH || '12.1' }}
       BUILD_TARGET: ${{ inputs.BUILD_TARGET || 'vendorboot' }}
-      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '6' }}
+      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '7' }}
 
     steps:
       - name: Checkout & Pre-verify Device Tree
@@ -129,6 +130,9 @@ jobs:
 
       - name: Patch libfscrypt for Unencrypted /data/media Compatibility
         run: python3 "${GITHUB_WORKSPACE}/device_tree/tools/patch_fscrypt.py"
+
+      - name: Patch Recovery for Safe Pure-GUI /system_image Auto-Resize
+        run: python3 "${GITHUB_WORKSPACE}/device_tree/tools/patch_super_autoresize.py"
 
       - name: Compile OrangeFox
         shell: /bin/bash -eo pipefail {0}
@@ -214,4 +218,4 @@ jobs:
             - **OrangeFox Branch**: `fox_${{ env.MANIFEST_BRANCH }}` (Patch `${{ env.FOX_PATCH_VERSION }}`)
             - **Device Tree Commit**: `${{ env.COMMIT_ID }}`
             - **Target Partition**: `vendor_boot` (`fastboot flash vendor_boot_a vendor_boot.img`)
-            - **Included Hardware Fixes**: TrustKernel KeyMint AIDL V1 + Keystore2 FBEv2 decryption (`post-fs` TEE startup + pre-KeyMint automatic `system/build.prop` OS version & security-patch sync for Android 14–17+), unencrypted non-empty `/data/media/` (`ENOTEMPTY`) compatibility, auto-unmount DSU tmpfs mask & inactive-slot `super` dm cleanup, `*_image` logical partition flash targets, `RGBX_8888` (`DRM_FORMAT_XBGR8888`) display color fix, recovery-only `icnl9922c.ko` SPI touch loading, gated FunctionFS MTP, no blocking vibrator HAL wait.
+            - **Included Hardware Fixes**: TrustKernel KeyMint AIDL V1 + Keystore2 FBEv2 decryption (`post-fs` TEE startup + pre-KeyMint automatic `system/build.prop` OS version & security-patch sync for Android 14–17+), unencrypted non-empty `/data/media/` (`ENOTEMPTY`) compatibility, auto-unmount DSU tmpfs mask & inactive-slot `super` dm cleanup, pure-GUI 4-layer verified `/system_image` `super` auto-resize & sparse header expanded-size check, `*_image` logical partition flash targets, `RGBX_8888` (`DRM_FORMAT_XBGR8888`) display color fix, recovery-only `icnl9922c.ko` SPI touch loading, gated FunctionFS MTP, no blocking vibrator HAL wait.
