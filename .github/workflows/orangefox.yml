@@ -23,7 +23,7 @@ on:
       FOX_PATCH_VERSION:
         description: '维护者补丁版本号 (FOX_MAINTAINER_PATCH_VERSION)'
         required: true
-        default: '5'
+        default: '6'
         type: choice
         options:
           - '2'
@@ -31,6 +31,7 @@ on:
           - '4'
           - '5'
           - '6'
+          - '7'
       CREATE_RELEASE:
         description: '构建成功后自动发布到 GitHub Releases'
         required: true
@@ -49,7 +50,7 @@ jobs:
       FOX_ROOT: ${{ github.workspace }}/OrangeFox
       MANIFEST_BRANCH: ${{ inputs.MANIFEST_BRANCH || '12.1' }}
       BUILD_TARGET: ${{ inputs.BUILD_TARGET || 'vendorboot' }}
-      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '5' }}
+      FOX_PATCH_VERSION: ${{ inputs.FOX_PATCH_VERSION || '6' }}
 
     steps:
       - name: Checkout & Pre-verify Device Tree
@@ -125,6 +126,43 @@ jobs:
 
           mkdir -p "$HOME/Magisk"
           curl -fsSL "https://github.com/topjohnwu/Magisk/releases/download/v28.1/Magisk-v28.1.apk" -o "$HOME/Magisk/Magisk.zip" || rm -f "$HOME/Magisk/Magisk.zip"
+
+      - name: Patch libfscrypt for Unencrypted /data/media Compatibility
+        run: |
+          python3 - << 'PY'
+          import pathlib, re
+
+          fox_src = pathlib.Path("${FOX_ROOT}") / "fox_${MANIFEST_BRANCH}"
+          candidates = [
+              fox_src / "vendor/twrp/libfscrypt/fscrypt.cpp",
+              fox_src / "bootable/recovery/crypto/fscrypt/fscrypt.cpp",
+              fox_src / "system/extras/libfscrypt/fscrypt.cpp",
+          ]
+          patched = 0
+          for fp in candidates:
+              if not fp.is_file():
+                  continue
+              src = fp.read_text(encoding="utf-8")
+              if "Allowing unencrypted non-empty media dir in recovery" in src:
+                  patched += 1
+                  continue
+              pattern = r"(if\s*\(\s*errno\s*==\s*ENOTEMPTY\s*\)\s*\{\s*log_ls\s*\(\s*directory\.c_str\(\)\s*\)\s*;)"
+              repl = (
+                  r"\1\n"
+                  '        if (directory.rfind("/data/media/", 0) == 0) {\n'
+                  '            LOG(INFO) << "Allowing unencrypted non-empty media dir in recovery: " << directory;\n'
+                  "            return true;\n"
+                  "        }"
+              )
+              new_src, n = re.subn(pattern, repl, src, count=1)
+              if n == 1:
+                  fp.write_text(new_src, encoding="utf-8")
+                  print(f"[OK] Patched EnsurePolicy in {fp}")
+                  patched += 1
+              else:
+                  print(f"[WARN] Pattern did not match in {fp}")
+          assert patched >= 1, "Failed to patch EnsurePolicy in libfscrypt!"
+          PY
 
       - name: Compile OrangeFox
         shell: /bin/bash -eo pipefail {0}
@@ -210,4 +248,4 @@ jobs:
             - **OrangeFox Branch**: `fox_${{ env.MANIFEST_BRANCH }}` (Patch `${{ env.FOX_PATCH_VERSION }}`)
             - **Device Tree Commit**: `${{ env.COMMIT_ID }}`
             - **Target Partition**: `vendor_boot` (`fastboot flash vendor_boot_a vendor_boot.img`)
-            - **Included Hardware Fixes**: TrustKernel KeyMint AIDL V1 + Keystore2 FBEv2 decryption (`post-fs` TEE startup), DSU stale flag tmpfs mask, `RGBX_8888` (`DRM_FORMAT_XBGR8888`) display color fix, recovery-only `icnl9922c.ko` SPI touch loading, gated FunctionFS MTP, no blocking vibrator HAL wait.
+            - **Included Hardware Fixes**: TrustKernel KeyMint AIDL V1 + Keystore2 FBEv2 decryption (`post-fs` TEE startup + pre-KeyMint automatic `system/build.prop` OS version & security-patch sync for Android 14–17+), unencrypted non-empty `/data/media/` (`ENOTEMPTY`) compatibility, auto-unmount DSU tmpfs mask & inactive-slot `super` dm cleanup, `*_image` logical partition flash targets, `RGBX_8888` (`DRM_FORMAT_XBGR8888`) display color fix, recovery-only `icnl9922c.ko` SPI touch loading, gated FunctionFS MTP, no blocking vibrator HAL wait.

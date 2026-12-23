@@ -72,6 +72,7 @@ def check_tree(tree_dir: Path):
     for exec_rel in [
         "system/bin/busybox",
         "system/bin/foxdsu.sh",
+        "system/bin/sync_rom_props.sh",
         "system/bin/teed",
         "system/bin/vendor_watchdog",
         "system/bin/hw/android.hardware.gatekeeper@1.0-service",
@@ -101,6 +102,7 @@ def check_tree(tree_dir: Path):
     assert "/system_image" in tflags and "/dev/block/mapper/system" in tflags, "Missing emmc /system_image flash target in twrp.flags!"
     foxdsu_txt = (root / "system/bin/foxdsu.sh").read_text(encoding="utf-8")
     assert "umount -l /metadata/gsi/dsu" in foxdsu_txt and "dmctl delete" in foxdsu_txt, "foxdsu.sh must auto-unmount /metadata/gsi/dsu and clean inactive-slot super dm mappings!"
+    assert "start sync-rom-props" in rc_mtk and "on property:vendor.mover.rom_props_synced=1" in rc_mtk, "Pre-KeyMint sync-rom-props chain missing in init.recovery.mt6895.rc!"
     print("[OK] Static device tree verification passed!")
 
 

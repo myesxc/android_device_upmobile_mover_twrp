@@ -95,6 +95,9 @@ on boot
     setprop sys.usb.config adb
 
 on property:vendor.trustkernel.ready=true
+    start sync-rom-props
+
+on property:vendor.mover.rom_props_synced=1
     start vendor.keymint-trustkernel
     start vendor.gatekeeper-1-0
 
@@ -128,6 +131,13 @@ service vendor.gatekeeper-1-0 /system/bin/hw/android.hardware.gatekeeper@1.0-ser
 
 service foxdsu /system/bin/foxdsu.sh
     class core
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+
+service sync-rom-props /system/bin/sync_rom_props.sh
     user root
     group root
     seclabel u:r:recovery:s0

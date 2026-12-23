@@ -50,5 +50,6 @@ if [ "$1" = "$FDEVICE" ] || [ "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
     export TARGET_DEVICE_ALT="Mover_Edition"
     export FOX_INSTALLER_DISABLE_AUTOREBOOT=1
     export FOX_DELETE_AROMAFM=1
+    export FOX_MAINTAINER_PATCH_VERSION="${FOX_MAINTAINER_PATCH_VERSION:-6}"
     export FOX_VARIANT="A14"
 fi
